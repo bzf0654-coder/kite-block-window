@@ -1,0 +1,44 @@
+{
+  "schema": "kite-window/v1",
+  "network": "testnet",
+  "chainId": 2368,
+  "from": "2026-12-19T08:00:00Z",
+  "until": "2026-12-19T09:00:00Z",
+  "span": 40,
+  "anchor": {
+    "height": 22051492,
+    "time": 1797672299,
+    "hash": "0xc5d8e1c3faf0e6419c1f30a62715eb70506fb4f5ea9d665d9745784d8f11d10a"
+  },
+  "start": {
+    "previous": {
+      "height": 22051486,
+      "time": 1797666206,
+      "hash": "0x1a6083e22320c58eb51b842ec2f71ae79450ee2a34422e0db2ad2c7f36c1e2ca"
+    },
+    "at": {
+      "height": 22051487,
+      "time": 1797667768,
+      "hash": "0x11462ea67c60b56c497e9b48d80292432f82fd9bfd3b3331d507570b7645ba51"
+    }
+  },
+  "end": {
+    "previous": {
+      "height": 22051490,
+      "time": 1797669807,
+      "hash": "0x7e747d6e05eb6e8379e2aec8239f24ab927cdf345f9e89bc1ede53f5693095cf"
+    },
+    "at": {
+      "height": 22051491,
+      "time": 1797671250,
+      "hash": "0xb73886d1de5a9432ce554b095e2da91d00ab34f0fc6d185ee084cc4d2ab169e3"
+    }
+  },
+  "blockCount": 4,
+  "ranges": [
+    {
+      "fromBlock": "0x1507a9f",
+      "toBlock": "0x1507aa2"
+    }
+  ]
+}

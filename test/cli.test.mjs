@@ -1,0 +1,181 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { localChain } from "../examples/local-chain.mjs";
+import { rpc } from "../dist/rpc.js";
+
+const exec = promisify(execFile);
+const entry = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+async function run(url, ...args) {
+  const opts = {
+    env: { ...process.env, KITE_RPC_URL: url },
+    timeout: 15000,
+    windowsHide: true,
+  };
+  try {
+    return {
+      code: 0,
+      ...(await exec(process.execPath, [entry, ...args], opts)),
+    };
+  } catch (err) {
+    if (typeof err.code !== "number") throw err;
+    return err;
+  }
+}
+async function withChain(t, handler) {
+  const server = await localChain(handler);
+  t.after(() => server.close());
+  return server.url;
+}
+async function dir(t) {
+  const path = await mkdtemp(join(tmpdir(), "kite window "));
+  t.after(() => rm(path, { recursive: true, force: true }));
+  return path;
+}
+const request = [
+  "plan",
+  "--network",
+  "testnet",
+  "--from",
+  "2026-12-01T08:00:01+08:00",
+  "--until",
+  "2026-12-01T08:00:15+08:00",
+  "--span",
+  "2",
+];
+test("CLI creates a new plan, preserves an existing file and rechecks it", async (t) => {
+  const url = await withChain(t),
+    file = join(await dir(t), "区块 plan.json");
+  const result = await run(url, ...request, "--out", file);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).rangeCount, 3);
+  const saved = await readFile(file, "utf8");
+  assert.equal(saved.includes(url), false);
+  assert.deepEqual(JSON.parse(saved).ranges, [
+    { fromBlock: "0x1", toBlock: "0x2" },
+    { fromBlock: "0x3", toBlock: "0x4" },
+    { fromBlock: "0x5", toBlock: "0x5" },
+  ]);
+  const repeated = await run(url, ...request, "--out", file);
+  assert.equal(repeated.code, 1);
+  assert.equal(await readFile(file, "utf8"), saved);
+  const checked = await run(url, "verify", file);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(JSON.parse(checked.stdout).verified, true);
+});
+test("relative CLI outputs machine-readable JSON only", async (t) => {
+  const url = await withChain(t);
+  const result = await run(url, "plan", "--network", "testnet", "--last", "6");
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).ranges, [
+    { fromBlock: "0x6", toBlock: "0x7" },
+  ]);
+});
+test("empty and malformed plan files fail before connecting", async (t) => {
+  const path = join(await dir(t), "invalid.json");
+  for (const data of ["", "{}", Buffer.from([0xff]), Buffer.alloc(2097153)]) {
+    await writeFile(path, data);
+    const result = await run("bad-URL", "verify", path);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.doesNotMatch(result.stderr, /trusted HTTPS/);
+  }
+});
+test("help, conflicting options, invalid span and a mismatched network", async (t) => {
+  const url = await withChain(t);
+  assert.match((await run(url, "--help")).stdout, /Kite Block Window/);
+  for (const args of [
+    [...request, "--last", "10"],
+    [...request, "--network", "testnet"],
+    [...request, "--wrong", "1"],
+    ["plan", "--network", "mainnet", "--last", "20", "--span", "1e2"],
+    ["plan", "--network", "mainnet", "--last", "1"],
+  ]) {
+    const res = await run(url, ...args);
+    assert.equal(res.code, 1);
+    assert.equal(res.stdout, "");
+  }
+});
+test("wrong RPC network is rejected even on a later batch", async (t) => {
+  let n = 0;
+  const url = await withChain(t, (rows) => {
+    if (++n > 1) rows.at(-1).result = "0x93e";
+    return rows;
+  });
+  const r = rpc("testnet", url);
+  await r.read([1]);
+  await assert.rejects(r.read([1]), /chain mismatch/);
+});
+for (const [name, change] of [
+  ["duplicate id", (a) => (a[0].id = a[1].id)],
+  ["missing reply", (a) => a.pop()],
+  ["unknown id", (a) => (a[0].id = 888)],
+  ["wrong height", (a) => (a[0].result.number = "0x2")],
+  ["invalid block hash", (a) => (a[0].result.hash = "bad")],
+  ["noncanonical time", (a) => (a[0].result.timestamp = "0x01")],
+  ["RPC error", (a) => (a[0].error = { message: "sensitive" })],
+  ["wrong version", (a) => (a[0].jsonrpc = "1.0")],
+]) {
+  test("RPC rejects " + name, async (t) => {
+    const url = await withChain(t, (rows) => {
+      change(rows);
+      return rows;
+    });
+    await assert.rejects(
+      rpc("testnet", url).read([1]),
+      (e) => !String(e).includes("sensitive"),
+    );
+  });
+}
+test("errors do not echo endpoint or response content", async (t) => {
+  assert.throws(
+    () => rpc("mainnet", "http://example.org/private-secret"),
+    /trusted HTTPS/,
+  );
+  const url = await withChain(t, (_, res) => {
+    res.writeHead(429);
+    res.end("provider-private");
+  });
+  await assert.rejects(rpc("testnet", url + "my-secret").read(["latest"]), {
+    message: "RPC HTTP 429.",
+  });
+});
+test("concurrent reads cannot accept an id from the other batch", async (t) => {
+  const url = await withChain(t, (rows) => {
+    if (rows[0].id === 2) rows[0].id = 4;
+    return rows;
+  });
+  const reader = rpc("testnet", url);
+  const [first, second] = await Promise.allSettled([
+    reader.read([1]),
+    reader.read([2]),
+  ]);
+  assert.equal(first.status, "rejected");
+  assert.match(first.reason.message, /response id/);
+  assert.equal(second.status, "fulfilled");
+});
+
+test("redirects are never followed", async (t) => {
+  let requests = 0;
+  const url = await withChain(t, (_, res) => {
+    requests++;
+    res.writeHead(302, { location: "/redirect" });
+    res.end();
+  });
+  await assert.rejects(rpc("testnet", url).read(["latest"]), /connection/);
+  assert.equal(requests, 1);
+});
+test("deadline also covers a delayed body", async (t) => {
+  const url = await withChain(t, async (rows, res) => {
+    res.writeHead(200);
+    res.flushHeaders();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    res.end(JSON.stringify(rows));
+  });
+  await assert.rejects(rpc("testnet", url, 45).read(["latest"]), /timeout/);
+});

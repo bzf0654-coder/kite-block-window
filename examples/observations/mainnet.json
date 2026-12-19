@@ -1,0 +1,196 @@
+{
+  "schema": "kite-window/v1",
+  "network": "mainnet",
+  "chainId": 2366,
+  "from": "2026-12-19T08:00:00Z",
+  "until": "2026-12-19T09:00:00Z",
+  "span": 40,
+  "anchor": {
+    "height": 3688049,
+    "time": 1797675105,
+    "hash": "0x4f56b92278d1948cd04bbd6fbabc2207a15e2a51431e6a6fbfc2452394824db4"
+  },
+  "start": {
+    "previous": {
+      "height": 3684838,
+      "time": 1797667198,
+      "hash": "0xfd3e8c7e0e90c0d414e6b2f3912bf4dccb5d34c4f83345efa9f3f577cdcaec62"
+    },
+    "at": {
+      "height": 3684839,
+      "time": 1797667203,
+      "hash": "0x7012b00c49a740161f7f5fd92d3cd17093c4fab3cfef648bb55375134e000714"
+    }
+  },
+  "end": {
+    "previous": {
+      "height": 3686369,
+      "time": 1797670799,
+      "hash": "0x79a4bce29f7ed69e932336c4a3bfc25d7ad6d8cd89452a574304efdc3a319e12"
+    },
+    "at": {
+      "height": 3686370,
+      "time": 1797670801,
+      "hash": "0x868ea1c699674dd8643523a1602540ea9346431b97c77c4b5418ace3d004bd81"
+    }
+  },
+  "blockCount": 1531,
+  "ranges": [
+    {
+      "fromBlock": "0x3839e7",
+      "toBlock": "0x383a0e"
+    },
+    {
+      "fromBlock": "0x383a0f",
+      "toBlock": "0x383a36"
+    },
+    {
+      "fromBlock": "0x383a37",
+      "toBlock": "0x383a5e"
+    },
+    {
+      "fromBlock": "0x383a5f",
+      "toBlock": "0x383a86"
+    },
+    {
+      "fromBlock": "0x383a87",
+      "toBlock": "0x383aae"
+    },
+    {
+      "fromBlock": "0x383aaf",
+      "toBlock": "0x383ad6"
+    },
+    {
+      "fromBlock": "0x383ad7",
+      "toBlock": "0x383afe"
+    },
+    {
+      "fromBlock": "0x383aff",
+      "toBlock": "0x383b26"
+    },
+    {
+      "fromBlock": "0x383b27",
+      "toBlock": "0x383b4e"
+    },
+    {
+      "fromBlock": "0x383b4f",
+      "toBlock": "0x383b76"
+    },
+    {
+      "fromBlock": "0x383b77",
+      "toBlock": "0x383b9e"
+    },
+    {
+      "fromBlock": "0x383b9f",
+      "toBlock": "0x383bc6"
+    },
+    {
+      "fromBlock": "0x383bc7",
+      "toBlock": "0x383bee"
+    },
+    {
+      "fromBlock": "0x383bef",
+      "toBlock": "0x383c16"
+    },
+    {
+      "fromBlock": "0x383c17",
+      "toBlock": "0x383c3e"
+    },
+    {
+      "fromBlock": "0x383c3f",
+      "toBlock": "0x383c66"
+    },
+    {
+      "fromBlock": "0x383c67",
+      "toBlock": "0x383c8e"
+    },
+    {
+      "fromBlock": "0x383c8f",
+      "toBlock": "0x383cb6"
+    },
+    {
+      "fromBlock": "0x383cb7",
+      "toBlock": "0x383cde"
+    },
+    {
+      "fromBlock": "0x383cdf",
+      "toBlock": "0x383d06"
+    },
+    {
+      "fromBlock": "0x383d07",
+      "toBlock": "0x383d2e"
+    },
+    {
+      "fromBlock": "0x383d2f",
+      "toBlock": "0x383d56"
+    },
+    {
+      "fromBlock": "0x383d57",
+      "toBlock": "0x383d7e"
+    },
+    {
+      "fromBlock": "0x383d7f",
+      "toBlock": "0x383da6"
+    },
+    {
+      "fromBlock": "0x383da7",
+      "toBlock": "0x383dce"
+    },
+    {
+      "fromBlock": "0x383dcf",
+      "toBlock": "0x383df6"
+    },
+    {
+      "fromBlock": "0x383df7",
+      "toBlock": "0x383e1e"
+    },
+    {
+      "fromBlock": "0x383e1f",
+      "toBlock": "0x383e46"
+    },
+    {
+      "fromBlock": "0x383e47",
+      "toBlock": "0x383e6e"
+    },
+    {
+      "fromBlock": "0x383e6f",
+      "toBlock": "0x383e96"
+    },
+    {
+      "fromBlock": "0x383e97",
+      "toBlock": "0x383ebe"
+    },
+    {
+      "fromBlock": "0x383ebf",
+      "toBlock": "0x383ee6"
+    },
+    {
+      "fromBlock": "0x383ee7",
+      "toBlock": "0x383f0e"
+    },
+    {
+      "fromBlock": "0x383f0f",
+      "toBlock": "0x383f36"
+    },
+    {
+      "fromBlock": "0x383f37",
+      "toBlock": "0x383f5e"
+    },
+    {
+      "fromBlock": "0x383f5f",
+      "toBlock": "0x383f86"
+    },
+    {
+      "fromBlock": "0x383f87",
+      "toBlock": "0x383fae"
+    },
+    {
+      "fromBlock": "0x383faf",
+      "toBlock": "0x383fd6"
+    },
+    {
+      "fromBlock": "0x383fd7",
+      "toBlock": "0x383fe1"
+    }
+  ]
+}

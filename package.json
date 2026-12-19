@@ -1,0 +1,28 @@
+{
+  "name": "kite-block-window",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "github:bzf0654-coder/kite-block-window",
+  "description": "Turn a time interval on Kite Chain into verifiable, gap-free eth_getLogs ranges.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "kite-window": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test",
+    "demo": "npm run build && node examples/demo.mjs",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

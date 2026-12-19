@@ -1,0 +1,208 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseTime } from "../dist/kite.js";
+import { plan, verify, parsePlan } from "../dist/window.js";
+
+function chain(times, pruned = 0) {
+  const blocks = times.map((time, height) => ({
+    height,
+    time,
+    hash: "0x" + (height + 11).toString(16).padStart(64, "0"),
+  }));
+  const batches = [];
+  return {
+    network: "testnet",
+    batches,
+    blocks,
+    async read(heights) {
+      batches.push(heights);
+      return heights.map((h) =>
+        h === "latest"
+          ? blocks.at(-1)
+          : h < pruned
+            ? null
+            : (blocks[h] ?? null),
+      );
+    },
+  };
+}
+function interval(from, until, span = 2) {
+  return { interval: { from, until }, span, depth: 0 };
+}
+
+test("ISO timestamps accept explicit east and west offsets", () => {
+  const utc = parseTime("2024-02-29T15:30:00Z");
+  assert.equal(utc, parseTime("2024-02-29T23:30:00+08:00"));
+  assert.equal(utc, parseTime("2024-02-29T10:00:00-05:30"));
+});
+test("rejects impossible dates, implicit timezone, fractional seconds and offset overflow", () => {
+  for (const input of [
+    "2023-02-29T00:00:00Z",
+    "2026-12-01T00:00:00",
+    "2026-12-01T00:00:00.050Z",
+    "2026-12-01T00:00:00+15:00",
+    "2026-11-31T23:59:59+08:00",
+    "2026-01-01T24:00:00Z",
+  ])
+    assert.throws(() => parseTime(input));
+});
+test("lower bounds include all equal starts and exclude all equal ends", async () => {
+  const r = chain([1, 3, 3, 4, 6, 6, 9]);
+  const p = await plan(r, interval(3, 6));
+  assert.deepEqual(p.ranges, [
+    { fromBlock: "0x1", toBlock: "0x2" },
+    { fromBlock: "0x3", toBlock: "0x3" },
+  ]);
+  assert.equal(p.start.previous.height, 0);
+  assert.equal(p.end.at.height, 4);
+  assert.equal(p.blockCount, 3);
+  assert.ok((await verify(r, JSON.parse(JSON.stringify(p)))).verified);
+});
+test("gaps, pre-genesis windows and a genesis-only chain yield no invented blocks", async () => {
+  for (const [times, a, b] of [
+    [[10, 30], 11, 29],
+    [[10], 1, 10],
+    [[10, 11, 13], 1, 8],
+  ]) {
+    const p = await plan(chain(times), interval(a, b));
+    assert.deepEqual(p.ranges, []);
+    assert.equal(p.start.at.height, p.end.at.height);
+  }
+});
+test("inclusive genesis and adjacent windows form a disjoint partition", async () => {
+  const reader = chain([2, 2, 3, 5, 5, 8, 11]);
+  const a = await plan(reader, interval(1, 5, 10)),
+    b = await plan(reader, interval(5, 11, 10));
+  assert.equal(a.start.previous, null);
+  assert.deepEqual(a.ranges, [{ fromBlock: "0x0", toBlock: "0x2" }]);
+  assert.deepEqual(b.ranges, [{ fromBlock: "0x3", toBlock: "0x5" }]);
+});
+test("relative duration ends at the anchored timestamp even when the tip is newer", async () => {
+  const r = chain([1, 2, 3, 8, 9, 10]);
+  const p = await plan(r, { depth: 2, span: 10, interval: { last: 6 } });
+  assert.equal(p.anchor.height, 3);
+  assert.equal(p.blockCount, 2);
+  await assert.rejects(
+    plan(r, { ...interval(2, 9), depth: 2 }),
+    /not yet covered/,
+  );
+});
+test("only a fully witnessed suffix is usable with a pruned provider", async () => {
+  const r = chain([1, 3, 4, 6, 7, 8, 9, 10], 3);
+  assert.equal((await plan(r, interval(7, 10))).blockCount, 3);
+  await assert.rejects(plan(r, interval(6, 9)), /Missing boundary/);
+  await assert.rejects(plan(r, interval(1, 8)), /Missing boundary/);
+});
+test("bad settings and too many chunks fail explicitly", async () => {
+  const r = chain([1, 2, 3]);
+  for (const settings of [
+    interval(2, 2),
+    interval(3, 2),
+    interval(1, 2, 0),
+    interval(1, 2, 1.1),
+    { ...interval(1, 2), depth: 10 },
+  ])
+    await assert.rejects(plan(r, settings));
+  await assert.rejects(
+    plan(
+      chain(Array.from({ length: 10002 }, (_, i) => i)),
+      interval(0, 10001, 1),
+    ),
+    /Too many/,
+  );
+});
+test("saved plans cannot skip ranges, inject an endpoint or move a boundary", async () => {
+  const r = chain([0, 3, 4, 5, 6, 7, 9]);
+  const p = await plan(r, interval(3, 7));
+  const count = r.batches.length;
+  for (const change of [
+    (q) => q.ranges.pop(),
+    (q) => (q.ranges[0].fromBlock = "0x2"),
+    (q) => (q.network = "mainnet"),
+    (q) => (q.rpc = "http://example.invalid"),
+    (q) => (q.start.previous = null),
+    (q) => (q.end.at.time = 6),
+    (q) => q.blockCount++,
+    (q) => q.start.at.height++,
+  ]) {
+    const q = structuredClone(p);
+    change(q);
+    await assert.rejects(verify(r, q));
+  }
+  assert.equal(r.batches.length, count);
+  assert.deepEqual(parsePlan(p), p);
+});
+test("verify detects changed hashes even when heights and times agree", async () => {
+  const r = chain([1, 2, 3, 4, 5, 6, 7, 8]);
+  const p = await plan(r, interval(2, 5));
+  for (const i of [0, 1, 3, 4, 7]) {
+    const fork = chain([1, 2, 3, 4, 5, 6, 7, 8]);
+    fork.blocks[i].hash = "0x" + "f".repeat(64);
+    await assert.rejects(verify(fork, p), /changed/);
+  }
+  await assert.rejects(verify({ ...r, network: "mainnet" }, p), /network/);
+});
+test("a moving anchor fails the final re-read before publishing", async () => {
+  const r = chain([1, 2, 3, 4, 5, 6, 7, 8]);
+  const read = r.read;
+  r.read = async (heights) => {
+    const replies = await read(heights);
+    return replies.map((b, i) =>
+      heights[i] === 7 ? { ...b, hash: "0x" + "f".repeat(64) } : b,
+    );
+  };
+  await assert.rejects(plan(r, interval(3, 6)), /changed/);
+});
+test("observed decreasing timestamps are rejected", async () => {
+  await assert.rejects(
+    plan(chain([0, 1, 8, 3, 4]), interval(1, 4)),
+    /Conflicting/,
+  );
+});
+test("seeded irregular histories agree with a linear scan", async () => {
+  let seed = 17;
+  const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  for (let i = 0; i < 300; i++) {
+    let t = 10;
+    const times = Array.from(
+      { length: 2 + (next() % 215) },
+      () => (t += next() % 6),
+    );
+    const from = next() % t,
+      until = from + 1 + (next() % (t - from));
+    const span = 1 + (next() % 19);
+    const p = await plan(chain(times), interval(from, until, span));
+    const got = [];
+    for (const { fromBlock, toBlock } of p.ranges) {
+      assert.ok(Number(toBlock) - Number(fromBlock) < span);
+      for (let h = Number(fromBlock); h <= Number(toBlock); h++) got.push(h);
+    }
+    const want = times.flatMap((time, h) =>
+      time >= from && time < until ? [h] : [],
+    );
+    assert.deepEqual(got, want);
+    assert.equal(p.blockCount, want.length);
+  }
+});
+test("a large virtual chain needs only a bounded number of batched reads", async () => {
+  let batches = 0,
+    reads = 0;
+  const r = {
+    network: "mainnet",
+    async read(heights) {
+      batches++;
+      reads += heights.length;
+      return heights.map((h) => {
+        const height = h === "latest" ? 50000000 : h;
+        return {
+          height,
+          time: height * 2,
+          hash: "0x" + height.toString(16).padStart(64, "0"),
+        };
+      });
+    },
+  };
+  const p = await plan(r, interval(1000001, 3000001, 1000));
+  assert.equal(p.blockCount, 1000000);
+  assert.ok(batches < 20 && reads < 110);
+});

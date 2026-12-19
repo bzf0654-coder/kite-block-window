@@ -1,0 +1,71 @@
+# Kite Block Window
+
+[中文说明](README.zh-CN.md) · [CLI reference](docs/CLI.md) · [Recorded mainnet and testnet run](docs/OBSERVATIONS.md)
+
+Turn an incident or reporting window on **Kite Chain** into consecutive block ranges for `eth_getLogs`. Save the headers around both time boundaries and recheck them against a second RPC before replaying an indexer job.
+
+For example, a developer investigating events between 16:00 and 17:00 Beijing time needs the first block at or after 16:00 and the last block strictly before 17:00. On 19 December 2026 that hour contained **1,531 mainnet blocks and 4 testnet blocks** in the recorded observations. A fixed seconds-per-block estimate would miss that difference.
+
+## Try it offline
+
+Use Node.js 22 or newer and npm. The build uses TypeScript. The compiled program uses only Node built-ins.
+
+```sh
+git clone https://github.com/bzf0654-coder/kite-block-window.git
+cd kite-block-window
+npm ci
+npm run demo
+```
+
+The demo starts a synthetic HTTP provider on loopback. It produces three filters covering blocks 1–2, 3–4 and 5. Two blocks share the start second. Two more share the end second and both stay outside the result.
+
+## Plan a live query
+
+```sh
+npm run build
+node dist/cli.js plan --network mainnet --last 3600 --span 200 --out hour.plan.json
+node dist/cli.js verify hour.plan.json
+```
+
+`--last 3600` covers the hour ending at the timestamp of a block three heights behind the latest block, by default. This may differ from wall-clock time. Pick an absolute window when calendar boundaries matter.
+
+```sh
+node dist/cli.js plan --network mainnet --from 2026-12-19T16:00:00+08:00 --until 2026-12-19T17:00:00+08:00 --span 40
+```
+
+Without `--out`, stdout contains a JSON plan. Each element of `ranges` has inclusive block numbers encoded as JSON-RPC quantities. For example, these are the first two filters of the recorded mainnet plan.
+
+```json
+[
+  { "fromBlock": "0x3839e7", "toBlock": "0x383a0e" },
+  { "fromBlock": "0x383a0f", "toBlock": "0x383a36" }
+]
+```
+
+Add your contract address and event topics to each filter in your own log client. [See the integration example](docs/CLI.md#using-a-filter). The CLI itself reads only chain identity and block headers. It never takes a wallet key, signs a message or broadcasts a transaction.
+
+## Kite integration
+
+| Network      | Chain ID | Default JSON-RPC endpoint      |
+| ------------ | -------: | ------------------------------ |
+| Kite mainnet |     2366 | https://rpc.gokite.ai/         |
+| Kite testnet |     2368 | https://rpc-testnet.gokite.ai/ |
+
+The [official network settings](https://docs.gokite.ai/kite-chain/1-getting-started/network-information) are mapped in [src/kite.ts](src/kite.ts). Every batch checks `eth_chainId` and reads blocks with `eth_getBlockByNumber` in [src/rpc.ts](src/rpc.ts). The planner refuses a wrong chain, missing boundary headers or a cutoff newer than the selected anchor. [src/window.ts](src/window.ts) implements time lookup, partitioning and revalidation.
+
+Set `KITE_RPC_URL` in your shell to use a trusted alternate provider. The CLI does not load `.env` automatically. See [.env.example](.env.example).
+
+## Limits
+
+- Time is measured in whole seconds with an explicit UTC offset. Adjacent windows use `[from, until)`, so they share no blocks.
+- The search assumes nondecreasing block timestamps. Verification rechecks up to five distinct block headers. It relies on your provider and does not establish chain finality, log availability or successful settlement.
+- A provider must support JSON-RPC batches and retain the requested boundary headers. Adjust `--span` for the log client's provider limits. An interval with no blocks has zero filters.
+- This independent community tool targets Kite Chain only. There is no hosted service or background scheduler.
+
+## Development
+
+```sh
+npm run check
+```
+
+[Architecture](docs/ARCHITECTURE.md) · [Tests, deployment and troubleshooting](docs/OPERATIONS.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

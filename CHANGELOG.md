@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0 — 2026-12-19
+
+- Locate half-open time intervals on Kite mainnet and testnet using explicit timestamps or a trailing duration.
+- Emit non-overlapping inclusive log ranges and verify boundary headers with a second RPC.
+- Include an offline demo, deterministic tests and recorded observations for both Kite networks.

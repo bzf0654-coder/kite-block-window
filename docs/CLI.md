@@ -1,0 +1,52 @@
+# CLI reference
+
+Run `node dist/cli.js --help` after building. Exit code 0 means success. On failure the process writes a diagnostic to stderr and exits 1. Redirect only stdout into data files.
+
+## Plan
+
+```sh
+node dist/cli.js plan --network testnet --last 7200 --depth 1 --span 100 --out sample.plan.json
+node dist/cli.js plan --network mainnet --from 2026-12-19T08:00:00Z --until 2026-12-19T09:00:00Z
+```
+
+| Option                 | Meaning                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--network`            | Required. Use `mainnet` or `testnet`.                                                                                     |
+| `--from` and `--until` | ISO timestamps in the range 1970 to 9999 UTC. Both are required together. Use seconds and `Z` or `±HH:MM` up to 14 hours. |
+| `--last`               | Positive integer seconds ending at the anchor. Mutually exclusive with absolute times.                                    |
+| `--depth`              | Number of newer heights to leave above the anchor, from 0 to 1,000,000. Default 3.                                        |
+| `--span`               | Blocks per filter, from 1 to 1,000,000. Default 1,000. A plan supports up to 10,000 filters.                              |
+| `--out`                | Create a new file, printing a compact summary. Without it stdout contains the full plan.                                  |
+
+`schema` identifies the file format. `network` and `chainId` identify the selected Kite chain. `from` and `until` are normalized UTC times. Each of `start` and `end` contains `at`, the first block at or after the cutoff, and `previous`, its immediate predecessor or null at genesis. Each block records decimal height, Unix time in seconds and block hash. The `anchor` limits the observed history. `blockCount` counts covered heights, while `ranges` contains inclusive filter pairs. A quiet interval can yield identical start and end edges.
+
+## Verify
+
+```sh
+node dist/cli.js verify examples/observations/mainnet.json
+```
+
+The input must be a UTF-8 JSON file no larger than 2 MiB. Verification reconstructs the expected plan and rejects extra fields or mismatched filters before making any request. It then checks the network and rereads each distinct boundary and anchor by height. A successful result includes `verified`, `network`, `checkedHeights`, `blockCount` and `rangeCount`.
+
+A valid file may still describe a different interval than the one you intended. Check the network, times and span before using it. This format does not authenticate the creator of the file.
+
+## Using a filter
+
+After verifying a plan, combine each range with the address and topics of interest. A JSON-RPC request for the first recorded mainnet chunk and the [Kite USDC.e contract](https://docs.gokite.ai/kite-chain/3-developing/smart-contracts-list) looks like this.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "eth_getLogs",
+  "params": [
+    {
+      "address": "0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e",
+      "fromBlock": "0x3839e7",
+      "toBlock": "0x383a0e"
+    }
+  ]
+}
+```
+
+Send queries using your existing RPC client. Preserve the inclusive upper bound, check each response for errors, and mark a range complete only after storing its result. A successful response may contain zero events. The planner does not download logs.
