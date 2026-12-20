@@ -87,6 +87,52 @@ test("relative duration ends at the anchored timestamp even when the tip is newe
     /not yet covered/,
   );
 });
+test("max lag checks the selected cutoff before looking up history", async (t) => {
+  t.mock.method(Date, "now", () => 100000);
+  const r = chain([1, 20, 39, 90, 100]);
+  await assert.rejects(
+    plan(r, { depth: 2, span: 10, interval: { last: 20, maxLag: 60 } }),
+    /1970-01-01T00:00:39Z.*61s.*60s/,
+  );
+  assert.deepEqual(r.batches, [["latest"], [2]]);
+});
+test("lag equality is allowed and the limit does not expire saved plans", async (t) => {
+  let now = 100999;
+  t.mock.method(Date, "now", () => now);
+  const r = chain([1, 20, 40, 100, 101]);
+  const settings = { depth: 2, span: 10, interval: { last: 20 } };
+  const original = await plan(r, settings);
+  const limited = await plan(r, {
+    ...settings,
+    interval: { last: 20, maxLag: 60 },
+  });
+  assert.deepEqual(limited, original);
+  for (const depth of [0, 1]) {
+    await plan(r, { depth, span: 10, interval: { last: 20, maxLag: 0 } });
+  }
+  now += 60000;
+  assert.ok((await verify(r, limited)).verified);
+  assert.deepEqual(await plan(r, settings), original);
+});
+test("a slow lookup can exceed the lag limit before returning a plan", async (t) => {
+  const r = chain([1, 20, 40, 100]);
+  t.mock.method(Date, "now", () => (r.batches.length > 1 ? 101000 : 100000));
+  await assert.rejects(
+    plan(r, { depth: 0, span: 10, interval: { last: 20, maxLag: 0 } }),
+    /1s.*0s/,
+  );
+  assert.ok(r.batches.length > 1);
+});
+test("invalid lag limits fail without a read", async () => {
+  const r = chain([10, 20]);
+  for (const maxLag of [-1, 0.1, Number.MAX_SAFE_INTEGER + 1, null]) {
+    await assert.rejects(
+      plan(r, { depth: 0, span: 10, interval: { last: 5, maxLag } }),
+      /Invalid max lag/,
+    );
+  }
+  assert.deepEqual(r.batches, []);
+});
 test("only a fully witnessed suffix is usable with a pruned provider", async () => {
   const r = chain([1, 3, 4, 6, 7, 8, 9, 10], 3);
   assert.equal((await plan(r, interval(7, 10))).blockCount, 3);

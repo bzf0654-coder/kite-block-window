@@ -29,6 +29,8 @@ node dist/cli.js verify hour.plan.json
 
 `--last 3600` covers the hour ending at the timestamp of a block three heights behind the latest block, by default. This may differ from wall-clock time. Pick an absolute window when calendar boundaries matter.
 
+For a scheduled job that needs recent data, add `--max-lag 120` to the `--last` command. If the cutoff is more than two minutes behind your computer's clock, the command exits with code 1 and creates no plan. [How the cutoff is checked](docs/CLI.md#limiting-cutoff-lag).
+
 ```sh
 node dist/cli.js plan --network mainnet --from 2026-12-19T16:00:00+08:00 --until 2026-12-19T17:00:00+08:00 --span 40
 ```

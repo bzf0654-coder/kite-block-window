@@ -12,6 +12,7 @@ const help = `Kite Block Window
 
 Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --depth BLOCKS   Anchor this many blocks behind the tip (default 3)
+  --max-lag SEC    With --last, reject a cutoff older than SEC (default off)
   --span BLOCKS    Maximum blocks per log filter (default 1000)
   --out FILE       Save a new plan file instead of printing the full JSON
 KITE_RPC_URL overrides the selected network's RPC. No signing or transactions.`;
@@ -22,6 +23,7 @@ function flags(args: string[]) {
     "--from",
     "--until",
     "--last",
+    "--max-lag",
     "--span",
     "--depth",
     "--out",
@@ -101,8 +103,14 @@ async function run([command, ...args]: string[]) {
   const net = network(opts.get("--network"));
   if (opts.has("--last") && (opts.has("--from") || opts.has("--until")))
     throw new Error("Use --last or an absolute interval.");
+  const maxLag = opts.get("--max-lag");
+  if (maxLag !== undefined && !opts.has("--last"))
+    throw new Error("--max-lag requires --last.");
   const interval = opts.has("--last")
-    ? { last: decimal(opts.get("--last")!) }
+    ? {
+        last: decimal(opts.get("--last")!),
+        ...(maxLag === undefined ? {} : { maxLag: decimal(maxLag) }),
+      }
     : {
         from: parseTime(opts.get("--from")),
         until: parseTime(opts.get("--until")),

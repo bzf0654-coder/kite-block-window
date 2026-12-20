@@ -14,11 +14,22 @@ node dist/cli.js plan --network mainnet --from 2026-12-19T08:00:00Z --until 2026
 | `--network`            | Required. Use `mainnet` or `testnet`.                                                                                     |
 | `--from` and `--until` | ISO timestamps in the range 1970 to 9999 UTC. Both are required together. Use seconds and `Z` or `±HH:MM` up to 14 hours. |
 | `--last`               | Positive integer seconds ending at the anchor. Mutually exclusive with absolute times.                                    |
+| `--max-lag`            | Optional maximum age of the cutoff in whole seconds, including zero. Requires `--last`. Off by default.                   |
 | `--depth`              | Number of newer heights to leave above the anchor, from 0 to 1,000,000. Default 3.                                        |
 | `--span`               | Blocks per filter, from 1 to 1,000,000. Default 1,000. A plan supports up to 10,000 filters.                              |
 | `--out`                | Create a new file, printing a compact summary. Without it stdout contains the full plan.                                  |
 
 `schema` identifies the file format. `network` and `chainId` identify the selected Kite chain. `from` and `until` are normalized UTC times. Each of `start` and `end` contains `at`, the first block at or after the cutoff, and `previous`, its immediate predecessor or null at genesis. Each block records decimal height, Unix time in seconds and block hash. The `anchor` limits the observed history. `blockCount` counts covered heights, while `ranges` contains inclusive filter pairs. A quiet interval can yield identical start and end edges.
+
+### Limiting cutoff lag
+
+```sh
+node dist/cli.js plan --network mainnet --last 3600 --max-lag 120 --depth 3
+```
+
+This asks for an hour ending at the block three heights below the tip. Even when the tip is recent, that block may be older than your job allows. The planner checks the cutoff before searching for boundaries and again after rereading the headers. It subtracts the cutoff timestamp from the local Unix time rounded down to whole seconds. A lag of 120 seconds passes this example. At 121 seconds the command exits 1 with the cutoff and lag on stderr, empty stdout and no new `--out` file.
+
+Sync the machine clock first. The limit only checks for old cutoffs, so timestamps ahead of the clock pass even with `--max-lag 0`. The limit is not saved in the plan. Later `verify` runs can still check historical plans.
 
 ## Verify
 

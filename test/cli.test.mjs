@@ -76,6 +76,43 @@ test("relative CLI outputs machine-readable JSON only", async (t) => {
     { fromBlock: "0x6", toBlock: "0x7" },
   ]);
 });
+test("CLI refuses a stale cutoff without writing a plan", async (t) => {
+  const file = join(await dir(t), "stale.json");
+  const url = await withChain(t, (rows) => {
+    // Replay the fixture at the Unix epoch, independently of the test date.
+    for (const { result } of rows) {
+      if (result?.timestamp) {
+        const seconds =
+          Number(result.timestamp) - Date.parse("2026-12-01T00:00:00Z") / 1000;
+        result.timestamp = "0x" + seconds.toString(16);
+      }
+    }
+    return rows;
+  });
+  const args = ["plan", "--network", "testnet", "--last", "6", "--max-lag"];
+  const stale = await run(url, ...args, "0", "--out", file);
+  assert.equal(stale.code, 1);
+  assert.equal(stale.stdout, "");
+  assert.match(stale.stderr, /1970-01-01T00:00:21Z.*--max-lag/);
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  const allowed = await run(url, ...args, String(Number.MAX_SAFE_INTEGER));
+  assert.equal(allowed.code, 0, allowed.stderr);
+  assert.equal(JSON.parse(allowed.stdout).until, "1970-01-01T00:00:21Z");
+});
+test("CLI rejects misplaced, invalid and repeated lag limits before connecting", async () => {
+  const args = ["plan", "--network", "testnet", "--last", "6", "--max-lag"];
+  for (const [flags, error] of [
+    [[...request, "--max-lag", "2"], /--max-lag requires --last/],
+    [[...args, "-1"], /unsigned integer/],
+    [[...args, "0.5"], /unsigned integer/],
+    [[...args, "2", "--max-lag", "3"], /repeated/],
+  ]) {
+    const result = await run("bad-URL", ...flags);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, error);
+  }
+});
 test("empty and malformed plan files fail before connecting", async (t) => {
   const path = join(await dir(t), "invalid.json");
   for (const data of ["", "{}", Buffer.from([0xff]), Buffer.alloc(2097153)]) {

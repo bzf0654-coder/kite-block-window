@@ -27,6 +27,7 @@ Use a fresh output filename for each job. Retain both the plan and stderr if ver
 | Symptom                               | Action                                                                                                               |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Wrong chain                           | Check `--network` and remove any stale endpoint override.                                                            |
+| Cutoff exceeds `--max-lag`            | Check the local clock, provider sync and block spacing at your chosen depth. Retry after new blocks arrive.          |
 | Cutoff newer than the anchor          | Wait until blocks cover the requested end time, or choose an earlier end. A quiet testnet may lag behind your clock. |
 | History missing                       | Retry on a provider retaining the adjacent block headers, or shorten the historical lookback.                        |
 | Changed header                        | Stop consuming the old plan. Check another provider, then generate a fresh plan and review affected ranges.          |

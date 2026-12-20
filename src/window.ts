@@ -13,7 +13,9 @@ import {
 } from "./kite.js";
 import type { Reader } from "./rpc.js";
 
-type Interval = { from: number; until: number } | { last: number };
+type Interval =
+  | { from: number; until: number }
+  | { last: number; maxLag?: number };
 type Edge = { previous: Block | null; at: Block };
 export type Options = { span: number; depth: number; interval: Interval };
 const maxParts = 10000;
@@ -144,12 +146,23 @@ async function locate(reader: Reader, anchor: Block, times: number[]) {
   });
 }
 
+function checkLag(anchor: Block, maxLag: number | undefined) {
+  if (maxLag === undefined) return;
+  const lag = Math.floor(Date.now() / 1000) - anchor.time;
+  if (lag > maxLag)
+    throw new Error(
+      `Cutoff ${iso(anchor.time)} is ${lag}s behind the local clock (limit --max-lag ${maxLag}s). Check the clock or retry after new blocks arrive.`,
+    );
+}
+
 export async function plan(
   reader: Reader,
   { span, depth, interval }: Options,
 ): Promise<Plan> {
   integer(depth, "depth", 0, 1000000);
   integer(span, "span", 1, 1000000);
+  const maxLag = "last" in interval ? interval.maxLag : undefined;
+  if (maxLag !== undefined) integer(maxLag, "max lag");
   const [tip] = await reader.read(["latest"]);
   if (!tip || tip.height < depth)
     throw new Error("No tip available at this depth.");
@@ -163,6 +176,7 @@ export async function plan(
   const until =
     "last" in interval ? anchor.time : integer(interval.until, "until");
   validTime(from, until, anchor);
+  checkLag(anchor, maxLag);
   const [start, end] = await locate(reader, anchor, [from, until]);
   const result = assemble(
     reader.network,
@@ -174,6 +188,7 @@ export async function plan(
     end!,
   );
   await verify(reader, result);
+  checkLag(anchor, maxLag);
   return result;
 }
 
