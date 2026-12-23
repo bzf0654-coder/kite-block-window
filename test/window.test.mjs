@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseTime } from "../dist/kite.js";
-import { plan, verify, parsePlan } from "../dist/window.js";
+import { plan, verify, parsePlan, rechunk } from "../dist/window.js";
 
 function chain(times, pruned = 0) {
   const blocks = times.map((time, height) => ({
@@ -177,6 +177,40 @@ test("saved plans cannot skip ranges, inject an endpoint or move a boundary", as
   }
   assert.equal(r.batches.length, count);
   assert.deepEqual(parsePlan(p), p);
+});
+test("rechunk can split and merge without moving repeated boundary seconds", async () => {
+  const r = chain([1, 3, 3, 4, 6, 6, 9]);
+  const original = await plan(r, interval(3, 6));
+  const before = structuredClone(original);
+  const split = rechunk(original, 1);
+  assert.deepEqual(split.ranges, [
+    { fromBlock: "0x1", toBlock: "0x1" },
+    { fromBlock: "0x2", toBlock: "0x2" },
+    { fromBlock: "0x3", toBlock: "0x3" },
+  ]);
+  const merged = rechunk(split, 1000000);
+  assert.deepEqual(merged.ranges, [{ fromBlock: "0x1", toBlock: "0x3" }]);
+  assert.deepEqual(rechunk(merged, original.span), before);
+  split.anchor.time++;
+  assert.deepEqual(original, before);
+});
+test("rechunk preserves an empty interval and enforces the range limit", async () => {
+  const empty = await plan(chain([1, 9]), interval(3, 6));
+  assert.deepEqual(rechunk(empty, 1), { ...empty, span: 1 });
+  const large = await plan(
+    chain(Array.from({ length: 10002 }, (_, i) => i)),
+    interval(0, 10001, 1000),
+  );
+  assert.throws(() => rechunk(large, 1), /Too many ranges/);
+  for (const span of [0, 1.5, 1000001, "3"]) {
+    assert.throws(() => rechunk(large, span), /Invalid span/);
+  }
+});
+test("verify still detects a changed header after offline rechunking", async () => {
+  const r = chain([1, 3, 4, 6]);
+  const saved = await plan(r, interval(1, 6));
+  r.blocks[0].hash = "0x" + "f".repeat(64);
+  await assert.rejects(verify(r, rechunk(saved, 1)), /Block 0 changed/);
 });
 test("verify detects changed hashes even when heights and times agree", async () => {
   const r = chain([1, 2, 3, 4, 5, 6, 7, 8]);

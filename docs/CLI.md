@@ -31,6 +31,18 @@ This asks for an hour ending at the block three heights below the tip. Even when
 
 Sync the machine clock first. The limit only checks for old cutoffs, so timestamps ahead of the clock pass even with `--max-lag 0`. The limit is not saved in the plan. Later `verify` runs can still check historical plans.
 
+## Rechunk
+
+```sh
+node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out resized.plan.json
+```
+
+Use this offline command to split or merge the filters in a saved plan. It validates the complete original file, including all existing ranges, before rebuilding them. It only changes `span` and `ranges`. A relative window keeps its original cutoff even if the chain has advanced.
+
+Supply a span from 1 to 1,000,000 blocks. The result must fit in 10,000 filters. An empty window keeps zero filters. Only `--span` and the optional `--out` are accepted. Without `--out`, stdout contains the full plan. With it, the CLI creates a new file and prints the same summary as `plan`. Choose a different filename to keep the input intact.
+
+This checks the saved data for internal consistency without contacting an RPC. Run `verify` before using the ranges if you need to check the current chain. If you have already processed part of a plan, track completed block heights because filter positions can change.
+
 ## Verify
 
 ```sh

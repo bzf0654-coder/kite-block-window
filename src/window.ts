@@ -211,6 +211,20 @@ export function parsePlan(raw: unknown): Plan {
   return expected;
 }
 
+// Validate the original ranges before replacing them. No RPC or clock is needed.
+export function rechunk(raw: unknown, span: number): Plan {
+  const saved = parsePlan(raw);
+  return assemble(
+    saved.network,
+    parseTime(saved.from),
+    parseTime(saved.until),
+    saved.anchor,
+    span,
+    saved.start,
+    saved.end,
+  );
+}
+
 export async function verify(reader: Reader, raw: unknown) {
   const value = parsePlan(raw);
   if (value.network !== reader.network)

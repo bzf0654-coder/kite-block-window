@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add offline `rechunk FILE --span BLOCKS` to resize log filters in a validated saved plan while keeping the original time window and headers.
 - Add an optional `--max-lag` limit to `plan --last` so jobs can reject stale cutoffs. Existing commands and saved plans need no changes.
 
 ## 0.1.0 — 2026-12-19

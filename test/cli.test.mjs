@@ -68,6 +68,77 @@ test("CLI creates a new plan, preserves an existing file and rechecks it", async
   assert.equal(checked.code, 0, checked.stderr);
   assert.equal(JSON.parse(checked.stdout).verified, true);
 });
+test("rechunk works offline and produces a plan that verify can recheck", async (t) => {
+  const url = await withChain(t);
+  const path = await dir(t);
+  const input = join(path, "original.json"),
+    output = join(path, "重分片.json");
+  const source = await run(url, ...request, "--out", input);
+  assert.equal(source.code, 0, source.stderr);
+  const before = await readFile(input, "utf8");
+  const args = ["rechunk", input, "--span", "3"];
+  const result = await run("bad-URL", ...args);
+  assert.equal(result.code, 0, result.stderr);
+  const expected = {
+    ...JSON.parse(before),
+    span: 3,
+    ranges: [
+      { fromBlock: "0x1", toBlock: "0x3" },
+      { fromBlock: "0x4", toBlock: "0x5" },
+    ],
+  };
+  assert.deepEqual(JSON.parse(result.stdout), expected);
+  const saved = await run("bad-URL", ...args, "--out", output);
+  assert.equal(saved.code, 0, saved.stderr);
+  assert.equal(JSON.parse(saved.stdout).rangeCount, 2);
+  assert.deepEqual(JSON.parse(await readFile(output, "utf8")), expected);
+  const check = await run(url, "verify", output);
+  assert.equal(check.code, 0, check.stderr);
+  assert.equal(JSON.parse(check.stdout).verified, true);
+  const overwrite = await run("bad-URL", ...args, "--out", input);
+  assert.equal(overwrite.code, 1);
+  assert.equal(await readFile(input, "utf8"), before);
+});
+test("rechunk validates the original ranges before replacing them", async (t) => {
+  const path = await dir(t);
+  const input = join(path, "edited.json"),
+    output = join(path, "output.json");
+  const raw = await run(await withChain(t), ...request);
+  const edited = JSON.parse(raw.stdout);
+  edited.ranges.pop();
+  await writeFile(input, JSON.stringify(edited));
+  const result = await run(
+    "bad-URL",
+    "rechunk",
+    input,
+    "--span",
+    "5",
+    "--out",
+    output,
+  );
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /boundary evidence/);
+  assert.equal(result.stdout, "");
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+});
+test("rechunk requires an explicit span and rejects planning options", async () => {
+  const fixture = fileURLToPath(
+    new URL("../examples/observations/mainnet.json", import.meta.url),
+  );
+  for (const flags of [
+    [],
+    ["--span", "0"],
+    ["--span", "2.5"],
+    ["--span", "2", "--span", "1"],
+    ["--span", "2", "--depth", "1"],
+    ["--span", "2", "--network", "testnet"],
+  ]) {
+    const result = await run("bad-URL", "rechunk", fixture, ...flags);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /span|unsigned integer|option/i);
+  }
+});
 test("relative CLI outputs machine-readable JSON only", async (t) => {
   const url = await withChain(t);
   const result = await run(url, "plan", "--network", "testnet", "--last", "6");

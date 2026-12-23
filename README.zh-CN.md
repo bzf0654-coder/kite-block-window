@@ -15,6 +15,16 @@ npm run demo
 
 演示在本机启动模拟节点，生成覆盖 1–2、3–4 和 5 号区块的三个范围，随后复查边界。不需要钱包、私钥或测试币。
 
+## 离线调整查询范围
+
+如果换了节点，每次查询允许的区块数可能不同。已有计划可以直接重新分片，无需重新查找时间边界。例如，下面的命令把示例中的 1,531 个主网区块从 39 段合并为 8 段，每段最多 200 个区块。
+
+```sh
+node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out resized.plan.json
+```
+
+`rechunk` 先检查原计划的分片和边界是否一致，发现缺段会报错。它保留时间窗口、锚定区块和边界证据，不访问网络，也不会覆盖原文件。如需确认链上区块仍然一致，另行执行 `node dist/cli.js verify resized.plan.json`。
+
 ## 使用真实节点
 
 ```sh

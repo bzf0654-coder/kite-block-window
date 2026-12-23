@@ -3,31 +3,34 @@ import { open, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { network, parseTime } from "./kite.js";
 import { rpc } from "./rpc.js";
-import { parsePlan, plan, verify } from "./window.js";
+import { parsePlan, plan, rechunk, verify, type Plan } from "./window.js";
 
 const help = `Kite Block Window
   kite-window plan --network mainnet|testnet --from ISO --until ISO [options]
   kite-window plan --network mainnet|testnet --last SECONDS [options]
+  kite-window rechunk FILE --span BLOCKS [--out FILE]
   kite-window verify FILE
 
 Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --depth BLOCKS   Anchor this many blocks behind the tip (default 3)
   --max-lag SEC    With --last, reject a cutoff older than SEC (default off)
-  --span BLOCKS    Maximum blocks per log filter (default 1000)
+  --span BLOCKS    Maximum blocks per log filter (plan default 1000)
   --out FILE       Save a new plan file instead of printing the full JSON
+Rechunk changes ranges offline. Use verify to recheck saved headers on chain.
 KITE_RPC_URL overrides the selected network's RPC. No signing or transactions.`;
 
-function flags(args: string[]) {
-  const allowed = new Set([
-    "--network",
-    "--from",
-    "--until",
-    "--last",
-    "--max-lag",
-    "--span",
-    "--depth",
-    "--out",
-  ]);
+const planFlags = new Set([
+  "--network",
+  "--from",
+  "--until",
+  "--last",
+  "--max-lag",
+  "--span",
+  "--depth",
+  "--out",
+]);
+
+function flags(args: string[], allowed = planFlags) {
   const values = new Map<string, string>();
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i]!,
@@ -53,7 +56,7 @@ function decimal(value: string) {
   return Number(value);
 }
 
-async function readPlan(path: string) {
+async function readPlanFile(path: string): Promise<unknown> {
   let data: unknown;
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
@@ -84,21 +87,32 @@ async function readPlan(path: string) {
   } catch {
     throw new Error("Expected a readable UTF-8 JSON plan file up to 2 MiB.");
   }
-  return parsePlan(data);
+  return data;
 }
 
 async function run([command, ...args]: string[]) {
   if (command === "--help" && !args.length) return console.log(help);
   if (command === "verify" && args.length === 1) {
-    const saved = await readPlan(args[0]!);
+    const saved = parsePlan(await readPlanFile(args[0]!));
     const result = await verify(
       rpc(saved.network, process.env.KITE_RPC_URL),
       saved,
     );
     return console.log(JSON.stringify(result, null, 2));
   }
+  if (command === "rechunk") {
+    const [file, ...options] = args;
+    if (!file || file.startsWith("--"))
+      throw new Error("Supply a plan file and --span BLOCKS.");
+    const opts = flags(options, new Set(["--span", "--out"]));
+    const span = opts.get("--span");
+    if (span === undefined) throw new Error("Rechunk requires --span BLOCKS.");
+    const width = decimal(span);
+    const result = rechunk(await readPlanFile(file), width);
+    return writePlan(result, opts.get("--out"));
+  }
   if (command !== "plan")
-    throw new Error("Expected plan or verify. See --help.");
+    throw new Error("Expected plan, rechunk or verify. See --help.");
   const opts = flags(args);
   const net = network(opts.get("--network"));
   if (opts.has("--last") && (opts.has("--from") || opts.has("--until")))
@@ -122,7 +136,10 @@ async function run([command, ...args]: string[]) {
     span,
     depth,
   });
-  const output = opts.get("--out");
+  return writePlan(result, opts.get("--out"));
+}
+
+async function writePlan(result: Plan, output: string | undefined) {
   const text = JSON.stringify(result, null, 2) + "\n";
   if (!output) return process.stdout.write(text);
   try {
@@ -134,7 +151,7 @@ async function run([command, ...args]: string[]) {
   }
   console.log(
     JSON.stringify({
-      network: net,
+      network: result.network,
       from: result.from,
       until: result.until,
       blockCount: result.blockCount,

@@ -46,6 +46,16 @@ Without `--out`, stdout contains a JSON plan. Each element of `ranges` has inclu
 
 Add your contract address and event topics to each filter in your own log client. [See the integration example](docs/CLI.md#using-a-filter). The CLI itself reads only chain identity and block headers. It never takes a wallet key, signs a message or broadcasts a transaction.
 
+## Resize an existing query offline
+
+If a provider caps the number of blocks per request, change the filter size without looking up the time window again. This example turns the recorded 1,531 mainnet blocks into eight ranges of up to 200 blocks each.
+
+```sh
+node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out resized.plan.json
+```
+
+The original file, anchor and boundary headers stay unchanged. Run `node dist/cli.js verify resized.plan.json` separately to recheck the headers online. [CLI details](docs/CLI.md#rechunk).
+
 ## Kite integration
 
 | Network      | Chain ID | Default JSON-RPC endpoint      |
