@@ -87,6 +87,23 @@ test("relative duration ends at the anchored timestamp even when the tip is newe
     /not yet covered/,
   );
 });
+test("a depth anchor later than the tip stops both window modes before search", async () => {
+  for (const interval of [{ from: 2, until: 7 }, { last: 6 }]) {
+    const r = chain([1, 2, 4, 8, 7]);
+    await assert.rejects(
+      plan(r, { interval, depth: 1, span: 10 }),
+      /Conflicting block history/,
+    );
+    assert.deepEqual(r.batches, [["latest"], [3]]);
+  }
+});
+test("a depth anchor in the same second as the tip is valid", async () => {
+  const r = chain([1, 2, 4, 8, 8, 8]);
+  const p = await plan(r, { interval: { last: 6 }, depth: 2, span: 10 });
+  assert.equal(p.anchor.height, 3);
+  assert.deepEqual(p.ranges, [{ fromBlock: "0x1", toBlock: "0x2" }]);
+  assert.equal((await verify(r, p)).verified, true);
+});
 test("max lag checks the selected cutoff before looking up history", async (t) => {
   t.mock.method(Date, "now", () => 100000);
   const r = chain([1, 20, 39, 90, 100]);

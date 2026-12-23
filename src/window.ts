@@ -169,6 +169,8 @@ export async function plan(
   const anchor =
     depth === 0 ? tip : (await reader.read([tip.height - depth]))[0];
   if (!anchor) throw new Error(unavailable);
+  // The boundary search only sees blocks at or below the anchor.
+  if (depth > 0) ordered([anchor, tip]);
   const from =
     "last" in interval
       ? anchor.time - integer(interval.last, "duration", 1)

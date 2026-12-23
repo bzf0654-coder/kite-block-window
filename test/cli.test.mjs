@@ -209,6 +209,25 @@ test("help, conflicting options, invalid span and a mismatched network", async (
     assert.equal(res.stdout, "");
   }
 });
+test("CLI writes no plan when the depth anchor is newer than the tip", async (t) => {
+  const output = join(await dir(t), "inconsistent.json");
+  let batches = 0;
+  const url = await withChain(t, (rows) => {
+    batches++;
+    // Move the fixture tip from second 37 to 20. Its depth-3 anchor is at 21.
+    for (const { result } of rows) {
+      if (result?.number === "0xb")
+        result.timestamp = "0x" + (Number(result.timestamp) - 17).toString(16);
+    }
+    return rows;
+  });
+  const result = await run(url, ...request, "--out", output);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Conflicting block history/);
+  assert.equal(result.stdout, "");
+  assert.equal(batches, 2);
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+});
 test("wrong RPC network is rejected even on a later batch", async (t) => {
   let n = 0;
   const url = await withChain(t, (rows) => {

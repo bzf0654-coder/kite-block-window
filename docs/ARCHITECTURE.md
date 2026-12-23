@@ -14,7 +14,7 @@ The program has no persistent service or database. An operator supplies a time w
 
 Consider headers ordered by height with nondecreasing timestamps. Define L(t) as the smallest height whose timestamp is at least t. All blocks in a time interval [a, b) have heights from L(a) through L(b) − 1. This rule includes every block at a repeated start second and excludes every block at a repeated end second. If L(a) = L(b), the interval contains no blocks.
 
-1. Read the latest height once. Step back by the selected depth and pin that block. Reject an end time later than its timestamp.
+1. Read the latest height once. Step back by the selected depth and pin that block. Compare the two observed timestamps before searching. The anchor may share the tip's timestamp but cannot be later. Reject an end time later than the anchor.
 2. Probe the preceding heights at geometric distances to narrow recent searches. Share a height cache between both boundaries.
 3. For each unresolved boundary, batch the interior quartile points of the remaining height interval. Shrink each bracket until it contains two adjacent heights. Duplicate probes share the same response. The number of RPC rounds grows logarithmically with height.
 4. Require an adjacent predecessor before the requested second and a successor at or after it. At genesis only the successor exists. Null historical results may narrow the search past a pruned prefix but cannot serve as a witness. The planner also rejects observed decreases in time.
