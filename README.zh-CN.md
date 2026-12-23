@@ -41,5 +41,6 @@ node dist/cli.js verify report.plan.json
 - 输出文件必须是新文件。若省略 `--out`，完整计划会输出到终端。
 - `verify` 会先检查分片能否覆盖整个区间，再从节点读取边界和锚定区块。历史数据缺失、链 ID 不一致或哈希变化都会报错。它不会验证区间内的每笔交易。
 - 通过环境变量 `KITE_RPC_URL` 可切换节点。请使用可信的 HTTPS 地址。程序只读取链 ID 和区块头，日志下载交给你的业务脚本。
+- 遇到 HTTP 429 或 503 时，如果节点用 `Retry-After` 给出有效的非负整数秒数，错误提示会显示等待时间，例如 `Retry after 30s.`。程序以退出码 1 结束，不会自动重试。日期格式、重复或无效的值仅保留状态码提示。
 
 [命令与接入示例](docs/CLI.md) · [架构](docs/ARCHITECTURE.md) · [测试和部署](docs/OPERATIONS.md) · [MIT 许可](LICENSE)

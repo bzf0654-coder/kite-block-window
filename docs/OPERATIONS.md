@@ -24,6 +24,10 @@ Use a fresh output filename for each job. Retain both the plan and stderr if ver
 
 ## Failure handling
 
+On HTTP 429 or 503, a numeric `Retry-After` header adds a wait time to stderr, for example `RPC HTTP 429. Retry after 30s.` The command exits with code 1 after the failed request. It does not sleep or retry. Wait for the indicated interval before running the command again.
+
+The CLI accepts nonnegative whole seconds that fit in a JavaScript safe integer. Missing, repeated, malformed and HTTP-date values leave the original status-only error in place. In those cases, use your provider's backoff guidance.
+
 | Symptom                               | Action                                                                                                               |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Wrong chain                           | Check `--network` and remove any stale endpoint override.                                                            |

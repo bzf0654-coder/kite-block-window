@@ -272,6 +272,55 @@ test("errors do not echo endpoint or response content", async (t) => {
     message: "RPC HTTP 429.",
   });
 });
+test("CLI reports a numeric Retry-After without retrying or writing a plan", async (t) => {
+  let requests = 0;
+  const output = join(await dir(t), "limited.json");
+  const url = await withChain(t, (_, res) => {
+    requests++;
+    res.writeHead(429, { "Retry-After": "0030" });
+    res.end("private response");
+  });
+  const result = await run(
+    url + "private-endpoint",
+    ...request,
+    "--out",
+    output,
+  );
+  assert.equal(requests, 1);
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr.trim(), "RPC HTTP 429. Retry after 30s.");
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+});
+test("Retry-After accepts zero and applies to temporarily unavailable RPCs", async (t) => {
+  const url = await withChain(t, (_, res) => {
+    res.writeHead(503, { "Retry-After": "0" });
+    res.end();
+  });
+  await assert.rejects(rpc("testnet", url).read(["latest"]), {
+    message: "RPC HTTP 503. Retry after 0s.",
+  });
+});
+test("Retry-After never echoes malformed headers or hints on other statuses", async (t) => {
+  for (const [status, value] of [
+    [429, "1.5"],
+    [429, "-2"],
+    [429, "1e3"],
+    [429, "9007199254740993"],
+    [429, "60 private-token"],
+    [503, "Wed, 21 Oct 2015 07:28:00 GMT"],
+    [503, ["10", "20"]],
+    [500, "30"],
+  ]) {
+    const url = await withChain(t, (_, res) => {
+      res.writeHead(status, { "Retry-After": value });
+      res.end("private response");
+    });
+    await assert.rejects(rpc("testnet", url).read(["latest"]), {
+      message: `RPC HTTP ${status}.`,
+    });
+  }
+});
 test("concurrent reads cannot accept an id from the other batch", async (t) => {
   const url = await withChain(t, (rows) => {
     if (rows[0].id === 2) rows[0].id = 4;

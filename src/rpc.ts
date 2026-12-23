@@ -63,6 +63,14 @@ async function post(url: URL, body: string, timeout: number): Promise<unknown> {
   }
   if (!response.ok || !response.body) {
     void response.body?.cancel().catch(() => {});
+    if (response.status === 429 || response.status === 503) {
+      // Only report a normalized delay, never arbitrary provider text.
+      const delay = response.headers.get("retry-after");
+      if (delay && /^\d+$/.test(delay) && Number.isSafeInteger(Number(delay)))
+        throw new Error(
+          `RPC HTTP ${response.status}. Retry after ${Number(delay)}s.`,
+        );
+    }
     throw new Error(`RPC HTTP ${response.status}.`);
   }
   const chunks: Uint8Array[] = [];
