@@ -9,7 +9,7 @@ const help = `Kite Block Window
   kite-window plan --network mainnet|testnet --from ISO --until ISO [options]
   kite-window plan --network mainnet|testnet --last SECONDS [options]
   kite-window rechunk FILE --span BLOCKS [--out FILE]
-  kite-window verify FILE
+  kite-window verify FILE [--network mainnet|testnet]
 
 Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --depth BLOCKS   Anchor this many blocks behind the tip (default 3)
@@ -17,6 +17,7 @@ Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --span BLOCKS    Maximum blocks per log filter (plan default 1000)
   --out FILE       Save a new plan file instead of printing the full JSON
 Rechunk changes ranges offline. Use verify to recheck saved headers on chain.
+With verify, --network rejects a plan for a different network before any RPC.
 KITE_RPC_URL overrides the selected network's RPC. No signing or transactions.`;
 
 const planFlags = new Set([
@@ -92,8 +93,19 @@ async function readPlanFile(path: string): Promise<unknown> {
 
 async function run([command, ...args]: string[]) {
   if (command === "--help" && !args.length) return console.log(help);
-  if (command === "verify" && args.length === 1) {
-    const saved = parsePlan(await readPlanFile(args[0]!));
+  if (command === "verify") {
+    const [file, ...options] = args;
+    if (!file || file.startsWith("--"))
+      throw new Error("Supply a plan file before any verify options.");
+    const opts = flags(options, new Set(["--network"]));
+    const expected = opts.has("--network")
+      ? network(opts.get("--network"))
+      : undefined;
+    const saved = parsePlan(await readPlanFile(file));
+    if (expected !== undefined && saved.network !== expected)
+      throw new Error(
+        `Expected ${expected}, but the plan is for ${saved.network}.`,
+      );
     const result = await verify(
       rpc(saved.network, process.env.KITE_RPC_URL),
       saved,

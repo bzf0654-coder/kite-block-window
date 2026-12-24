@@ -24,8 +24,10 @@ The demo starts a synthetic HTTP provider on loopback. It produces three filters
 ```sh
 npm run build
 node dist/cli.js plan --network mainnet --last 3600 --span 200 --out hour.plan.json
-node dist/cli.js verify hour.plan.json
+node dist/cli.js verify hour.plan.json --network mainnet
 ```
+
+For a mainnet job, `verify FILE --network mainnet` rejects a testnet plan before contacting the RPC. Omit `--network` to use the network in the file. Both forms check the chain ID returned by the node.
 
 `--last 3600` covers the hour ending at the timestamp of a block three heights behind the latest block, by default. This may differ from wall-clock time. Pick an absolute window when calendar boundaries matter.
 

@@ -68,6 +68,56 @@ test("CLI creates a new plan, preserves an existing file and rechecks it", async
   assert.equal(checked.code, 0, checked.stderr);
   assert.equal(JSON.parse(checked.stdout).verified, true);
 });
+test("verify rejects a plan for another network without contacting the RPC", async (t) => {
+  let batches = 0;
+  const url = await withChain(t, (rows) => {
+    batches++;
+    return rows;
+  });
+  const file = fileURLToPath(
+    new URL("../examples/observations/mainnet.json", import.meta.url),
+  );
+  const result = await run(url, "verify", file, "--network", "testnet");
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /expected testnet.*mainnet/i);
+  assert.equal(batches, 0);
+});
+test("verify with the expected network still checks the RPC chain ID", async (t) => {
+  const file = join(await dir(t), "plan.json");
+  const url = await withChain(t);
+  const created = await run(url, ...request, "--out", file);
+  assert.equal(created.code, 0, created.stderr);
+  const args = ["verify", file, "--network", "testnet"];
+  const checked = await run(url, ...args);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.deepEqual(
+    JSON.parse(checked.stdout),
+    JSON.parse((await run(url, "verify", file)).stdout),
+  );
+  const other = await withChain(t, (rows) => {
+    rows.at(-1).result = "0x93e";
+    return rows;
+  });
+  const wrong = await run(other, ...args);
+  assert.equal(wrong.code, 1);
+  assert.equal(wrong.stdout, "");
+  assert.match(wrong.stderr, /RPC chain mismatch/);
+});
+test("verify rejects missing, invalid, repeated and unrelated options", async () => {
+  for (const [args, error] of [
+    [["--network", "mainnet"], /plan file/],
+    [["file", "--network"], /incomplete/],
+    [["file", "--network", "other"], /mainnet or testnet/],
+    [["file", "--network", "mainnet", "--network", "testnet"], /repeated/],
+    [["file", "--span", "1"], /Unknown/],
+  ]) {
+    const result = await run("bad-URL", "verify", ...args);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, error);
+  }
+});
 test("rechunk works offline and produces a plan that verify can recheck", async (t) => {
   const url = await withChain(t);
   const path = await dir(t);

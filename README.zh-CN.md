@@ -30,10 +30,10 @@ node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out res
 ```sh
 npm run build
 node dist/cli.js plan --network mainnet --from 2026-12-19T16:00:00+08:00 --until 2026-12-19T17:00:00+08:00 --span 40 --out report.plan.json
-node dist/cli.js verify report.plan.json
+node dist/cli.js verify report.plan.json --network mainnet
 ```
 
-- `--network` 可选 `mainnet` 或 `testnet`。程序逐批核对链 ID，主网为 2366，测试网为 2368。
+- `plan` 必须指定 `--network mainnet` 或 `--network testnet`。`verify` 默认使用文件中的网络，也可以指定预期网络。主网任务误传测试网文件时，加上 `--network mainnet` 会在联系节点前报错。程序仍会逐批核对链 ID，主网为 2366，测试网为 2368。
 - `--span 40` 表示每个查询范围最多包含 40 个区块。`ranges` 中的高度用十六进制表示，两端都包含。
 - 时间必须精确到秒并写明时区。相对时间 `--last 3600` 以选定区块的时间为截止点，默认从最新高度回退 3 个区块。出块较慢时，截止点可能早于本地时间。
 - 若回退后的区块时间晚于刚读到的最新区块，程序会在查找边界前报错并停止。两个区块时间相同可以正常查询。遇到这一错误时，可稍后重试或换一个可信节点。

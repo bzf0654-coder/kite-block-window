@@ -47,7 +47,10 @@ This checks the saved data for internal consistency without contacting an RPC. R
 
 ```sh
 node dist/cli.js verify examples/observations/mainnet.json
+node dist/cli.js verify examples/observations/mainnet.json --network mainnet
 ```
+
+By default, `verify` uses the network in the file. To require a particular network, pass `--network mainnet` or `--network testnet` after the file path. A mismatch exits with code 1 and empty stdout before any RPC request. The option never changes the plan or overrides the chain ID check on the RPC response.
 
 The input must be a UTF-8 JSON file no larger than 2 MiB. Verification reconstructs the expected plan and rejects extra fields or mismatched filters before making any request. It then checks the network and rereads each distinct boundary and anchor by height. A successful result includes `verified`, `network`, `checkedHeights`, `blockCount` and `rangeCount`.
 
