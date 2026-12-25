@@ -29,6 +29,8 @@ node dist/cli.js verify hour.plan.json --network mainnet
 
 For a mainnet job, `verify FILE --network mainnet` rejects a testnet plan before contacting the RPC. Omit `--network` to use the network in the file. Both forms check the chain ID returned by the node.
 
+If your provider accepts at most three requests per batch, add `--batch-size 3` to `plan` and `verify`. Each batch checks the chain ID and reads up to two blocks. Smaller batches require more round trips. [RPC batch limits](docs/CLI.md#rpc-batch-size).
+
 `--last 3600` covers the hour ending at the timestamp of a block three heights behind the latest block, by default. This may differ from wall-clock time. Pick an absolute window when calendar boundaries matter.
 
 For a scheduled job that needs recent data, add `--max-lag 120` to the `--last` command. If the cutoff is more than two minutes behind your computer's clock, the command exits with code 1 and creates no plan. [How the cutoff is checked](docs/CLI.md#limiting-cutoff-lag).

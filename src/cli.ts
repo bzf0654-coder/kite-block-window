@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { open, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
-import { network, parseTime } from "./kite.js";
+import { network, parseTime, type Network } from "./kite.js";
 import { rpc } from "./rpc.js";
 import { parsePlan, plan, rechunk, verify, type Plan } from "./window.js";
 
@@ -9,12 +9,13 @@ const help = `Kite Block Window
   kite-window plan --network mainnet|testnet --from ISO --until ISO [options]
   kite-window plan --network mainnet|testnet --last SECONDS [options]
   kite-window rechunk FILE --span BLOCKS [--out FILE]
-  kite-window verify FILE [--network mainnet|testnet]
+  kite-window verify FILE [--network mainnet|testnet] [--batch-size N]
 
 Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --depth BLOCKS   Anchor this many blocks behind the tip (default 3)
   --max-lag SEC    With --last, reject a cutoff older than SEC (default off)
   --span BLOCKS    Maximum blocks per log filter (plan default 1000)
+  --batch-size N   Limit RPC requests per batch, including chain ID (plan/verify, min 2)
   --out FILE       Save a new plan file instead of printing the full JSON
 Rechunk changes ranges offline. Use verify to recheck saved headers on chain.
 With verify, --network rejects a plan for a different network before any RPC.
@@ -27,6 +28,7 @@ const planFlags = new Set([
   "--last",
   "--max-lag",
   "--span",
+  "--batch-size",
   "--depth",
   "--out",
 ]);
@@ -55,6 +57,16 @@ function decimal(value: string) {
   )
     throw new Error("Use a plain unsigned integer.");
   return Number(value);
+}
+
+function connect(net: Network, opts: Map<string, string>) {
+  const size = opts.get("--batch-size");
+  return rpc(
+    net,
+    process.env.KITE_RPC_URL,
+    undefined,
+    size === undefined ? undefined : decimal(size),
+  );
 }
 
 async function readPlanFile(path: string): Promise<unknown> {
@@ -97,7 +109,7 @@ async function run([command, ...args]: string[]) {
     const [file, ...options] = args;
     if (!file || file.startsWith("--"))
       throw new Error("Supply a plan file before any verify options.");
-    const opts = flags(options, new Set(["--network"]));
+    const opts = flags(options, new Set(["--network", "--batch-size"]));
     const expected = opts.has("--network")
       ? network(opts.get("--network"))
       : undefined;
@@ -106,10 +118,7 @@ async function run([command, ...args]: string[]) {
       throw new Error(
         `Expected ${expected}, but the plan is for ${saved.network}.`,
       );
-    const result = await verify(
-      rpc(saved.network, process.env.KITE_RPC_URL),
-      saved,
-    );
+    const result = await verify(connect(saved.network, opts), saved);
     return console.log(JSON.stringify(result, null, 2));
   }
   if (command === "rechunk") {
@@ -143,7 +152,7 @@ async function run([command, ...args]: string[]) {
       };
   const depth = decimal(opts.get("--depth") ?? "3"),
     span = decimal(opts.get("--span") ?? "1000");
-  const result = await plan(rpc(net, process.env.KITE_RPC_URL), {
+  const result = await plan(connect(net, opts), {
     interval,
     span,
     depth,

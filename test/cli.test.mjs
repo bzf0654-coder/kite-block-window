@@ -278,6 +278,87 @@ test("CLI writes no plan when the depth anchor is newer than the tip", async (t)
   assert.equal(batches, 2);
   await assert.rejects(readFile(output), { code: "ENOENT" });
 });
+test("batch size caps plan and verify requests without changing the result", async (t) => {
+  const file = join(await dir(t), "limited.json");
+  const normal = await withChain(t);
+  const expected = await run(normal, ...request);
+  assert.equal(expected.code, 0, expected.stderr);
+  const batches = [];
+  const limited = await withChain(t, (rows, res) => {
+    batches.push(rows);
+    if (rows.length > 3) {
+      res.writeHead(413);
+      res.end();
+    }
+    return rows;
+  });
+  const rejected = await run(limited, ...request);
+  assert.equal(rejected.code, 1);
+  assert.match(rejected.stderr, /HTTP 413/);
+  batches.length = 0;
+  const created = await run(
+    limited,
+    ...request,
+    "--batch-size",
+    "3",
+    "--out",
+    file,
+  );
+  assert.equal(created.code, 0, created.stderr);
+  assert.equal(await readFile(file, "utf8"), expected.stdout);
+  assert.ok(batches.some((batch) => batch.length === 3));
+  for (const batch of batches) {
+    assert.ok(batch.length <= 3);
+    assert.equal(batch.at(-1).result, "0x940");
+  }
+  batches.length = 0;
+  const checked = await run(
+    limited,
+    "verify",
+    file,
+    "--network",
+    "testnet",
+    "--batch-size",
+    "2",
+  );
+  assert.equal(checked.code, 0, checked.stderr);
+  const original = await run(normal, "verify", file);
+  assert.equal(original.code, 0, original.stderr);
+  assert.equal(checked.stdout, original.stdout);
+  assert.deepEqual(
+    batches.map((batch) => batch.length),
+    [2, 2, 2, 2, 2],
+  );
+});
+test("batch size checks the chain in every part and stops at the first mismatch", async (t) => {
+  const file = join(await dir(t), "saved.json");
+  const created = await run(await withChain(t), ...request, "--out", file);
+  assert.equal(created.code, 0, created.stderr);
+  let calls = 0;
+  const url = await withChain(t, (rows) => {
+    if (++calls === 2) rows.at(-1).result = "0x93e";
+    return rows;
+  });
+  const result = await run(url, "verify", file, "--batch-size", "2");
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /RPC chain mismatch/);
+  assert.equal(calls, 2);
+});
+test("batch size requires room for the chain ID and a block", async () => {
+  for (const [args, error] of [
+    [[...request, "--batch-size", "1"], /batch size/i],
+    [[...request, "--batch-size", "0"], /batch size/i],
+    [[...request, "--batch-size", "2.5"], /integer/],
+    [[...request, "--batch-size", "2", "--batch-size", "3"], /repeated/],
+    [["rechunk", "file", "--span", "2", "--batch-size", "3"], /Unknown/],
+  ]) {
+    const result = await run("bad-URL", ...args);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, error);
+  }
+});
 test("wrong RPC network is rejected even on a later batch", async (t) => {
   let n = 0;
   const url = await withChain(t, (rows) => {

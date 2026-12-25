@@ -17,6 +17,7 @@ node dist/cli.js plan --network mainnet --from 2026-12-19T08:00:00Z --until 2026
 | `--max-lag`            | Optional maximum age of the cutoff in whole seconds, including zero. Requires `--last`. Off by default.                   |
 | `--depth`              | Number of newer heights to leave above the anchor, from 0 to 1,000,000. Default 3.                                        |
 | `--span`               | Blocks per filter, from 1 to 1,000,000. Default 1,000. A plan supports up to 10,000 filters.                              |
+| `--batch-size`         | Optional cap on requests in each RPC batch, including the chain ID. Minimum 2. Also accepted by `verify`.                 |
 | `--out`                | Create a new file, printing a compact summary. Without it stdout contains the full plan.                                  |
 
 `schema` identifies the file format. `network` and `chainId` identify the selected Kite chain. `from` and `until` are normalized UTC times. Each of `start` and `end` contains `at`, the first block at or after the cutoff, and `previous`, its immediate predecessor or null at genesis. Each block records decimal height, Unix time in seconds and block hash. The `anchor` limits the observed history. `blockCount` counts covered heights, while `ranges` contains inclusive filter pairs. A quiet interval can yield identical start and end edges.
@@ -55,6 +56,17 @@ By default, `verify` uses the network in the file. To require a particular netwo
 The input must be a UTF-8 JSON file no larger than 2 MiB. Verification reconstructs the expected plan and rejects extra fields or mismatched filters before making any request. It then checks the network and rereads each distinct boundary and anchor by height. A successful result includes `verified`, `network`, `checkedHeights`, `blockCount` and `rangeCount`.
 
 A valid file may still describe a different interval than the one you intended. Check the network, times and span before using it. This format does not authenticate the creator of the file.
+
+## RPC batch size
+
+```sh
+node dist/cli.js plan --network mainnet --last 3600 --batch-size 3 --out hour.plan.json
+node dist/cli.js verify hour.plan.json --batch-size 3
+```
+
+Use `--batch-size N` if your provider limits the number of requests per JSON-RPC batch. Each batch includes one `eth_chainId` request and up to `N - 1` block reads. For example, verifying five distinct heights with a limit of three takes three HTTP requests. The provider must support at least two requests per batch.
+
+The CLI sends the batches in order and stops on the first failed batch. Each has its own timeout and chain ID check. The default keeps the original grouping. This setting applies only to the current command and leaves the saved file format and `--span` unchanged.
 
 ## Using a filter
 

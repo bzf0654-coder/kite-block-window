@@ -96,12 +96,18 @@ export function rpc(
   network: Network,
   override?: string,
   timeout = 12000,
+  batchSize?: number,
 ): Reader {
+  // Reserve one request per batch for eth_chainId.
+  const width =
+    batchSize === undefined
+      ? undefined
+      : integer(batchSize, "batch size", 2) - 1;
   const chain = chains[network];
   const url = endpoint(override || chain.rpc);
   integer(timeout, "timeout", 1, 60000);
   let next = 1;
-  return {
+  const reader: Reader = {
     network,
     async read(heights) {
       const first = next;
@@ -152,6 +158,20 @@ export function rpc(
           throw new Error("RPC returned the wrong block height.");
         return b;
       });
+    },
+  };
+  if (width === undefined) return reader;
+  return {
+    network,
+    async read(heights) {
+      if (heights.length <= width) return reader.read(heights);
+      const blocks: (Block | null)[] = [];
+      for (let i = 0; i < heights.length; i += width) {
+        // Keep the original height order and stop on the first failed batch.
+        const part = await reader.read(heights.slice(i, i + width));
+        blocks.push(...part);
+      }
+      return blocks;
     },
   };
 }
