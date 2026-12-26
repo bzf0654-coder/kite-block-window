@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add offline `ranges FILE [--after-block HEIGHT]` to list the filters left after a log client saves its progress.
 - Add `--batch-size` to `plan` and `verify` for providers with small JSON-RPC batch limits. Every batch checks the chain ID.
 - Allow `verify FILE --network mainnet|testnet` to reject a plan for the wrong network before contacting the RPC.
 - Add offline `rechunk FILE --span BLOCKS` to resize log filters in a validated saved plan while keeping the original time window and headers.

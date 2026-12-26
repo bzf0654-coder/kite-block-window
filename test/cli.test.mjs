@@ -118,6 +118,54 @@ test("verify rejects missing, invalid, repeated and unrelated options", async ()
     assert.match(result.stderr, error);
   }
 });
+test("ranges resumes offline from a decimal or hexadecimal block without editing the file", async (t) => {
+  const file = join(await dir(t), "进度.json");
+  const created = await run(await withChain(t), ...request, "--out", file);
+  assert.equal(created.code, 0, created.stderr);
+  const before = await readFile(file, "utf8");
+  const all = JSON.parse(before).ranges;
+  for (const [options, expected] of [
+    [[], all],
+    [["--after-block", "0x0"], all],
+    [
+      ["--after-block", "1"],
+      [{ fromBlock: "0x2", toBlock: "0x2" }, ...all.slice(1)],
+    ],
+    [["--after-block", "0x2"], all.slice(1)],
+    [["--after-block", "5"], []],
+  ]) {
+    const result = await run("bad-URL", "ranges", file, ...options);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(JSON.parse(result.stdout), expected);
+  }
+  assert.equal(await readFile(file, "utf8"), before);
+});
+test("ranges rejects invalid checkpoints and validates even completed filters", async (t) => {
+  const file = join(await dir(t), "saved.json");
+  const created = await run(await withChain(t), ...request, "--out", file);
+  assert.equal(created.code, 0, created.stderr);
+  for (const options of [
+    ["--after-block", "6"],
+    ["--after-block", "0x01"],
+    ["--after-block", "0x20000000000000"],
+    ["--after-block", "-1"],
+    ["--after-block", "1.5"],
+    ["--after-block", "1", "--after-block", "2"],
+    ["--span", "4"],
+  ]) {
+    const result = await run("bad-URL", "ranges", file, ...options);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, "");
+  }
+  const saved = JSON.parse(await readFile(file, "utf8"));
+  saved.ranges.shift();
+  await writeFile(file, JSON.stringify(saved));
+  const result = await run("bad-URL", "ranges", file, "--after-block", "2");
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /boundary evidence/);
+});
 test("rechunk works offline and produces a plan that verify can recheck", async (t) => {
   const url = await withChain(t);
   const path = await dir(t);

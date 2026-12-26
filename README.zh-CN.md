@@ -25,6 +25,16 @@ node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out res
 
 `rechunk` 先检查原计划的分片和边界是否一致，发现缺段会报错。它保留时间窗口、锚定区块和边界证据，不访问网络，也不会覆盖原文件。如需确认链上区块仍然一致，另行执行 `node dist/cli.js verify resized.plan.json`。
 
+## 从上次处理完的区块继续查询
+
+日志脚本每处理完一个区块，记下该区块的高度。下面的示例跳过主网计划中已完成的第一段，从下一个区块 `0x383a0f` 开始，输出剩余 38 段的 JSON 数组。
+
+```sh
+node dist/cli.js ranges examples/observations/mainnet.json --after-block 0x383a0e
+```
+
+`--after-block` 支持十进制和 `0x` 十六进制高度。若进度落在一段中间，只截去已完成的部分，后续分片保持不变。省略参数会列出全部分片，已全部完成时返回 `[]`。命令会离线检查完整计划，不改写文件。继续查询前可用 `verify` 复查链上边界。请将进度与网络和计划一起保存。
+
 ## 使用真实节点
 
 ```sh

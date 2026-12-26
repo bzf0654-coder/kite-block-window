@@ -14,7 +14,7 @@ export interface Reader {
   read(heights: Height[]): Promise<(Block | null)[]>;
 }
 
-function quantity(input: unknown): number {
+export function quantity(input: unknown): number {
   if (
     typeof input !== "string" ||
     !/^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,13})$/.test(input)

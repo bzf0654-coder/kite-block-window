@@ -44,6 +44,23 @@ Supply a span from 1 to 1,000,000 blocks. The result must fit in 10,000 filters.
 
 This checks the saved data for internal consistency without contacting an RPC. Run `verify` before using the ranges if you need to check the current chain. If you have already processed part of a plan, track completed block heights because filter positions can change.
 
+## Ranges
+
+```sh
+node dist/cli.js ranges examples/observations/testnet.json
+node dist/cli.js ranges examples/observations/testnet.json --after-block 0x1507aa0
+```
+
+Use `ranges FILE` to print just the inclusive log filters as a JSON array. The second command assumes you have processed through height `0x1507aa0` (22051488) and prints the remainder of the four-block testnet example.
+
+```json
+[{ "fromBlock": "0x1507aa1", "toBlock": "0x1507aa2" }]
+```
+
+Pass the last fully processed block as an unsigned decimal integer or a `0x` quantity without leading zeros. The height must be in the plan or exactly one below its starting height. Other heights fail with exit code 1 and empty stdout. Omit the option if nothing has been processed. Empty windows and fully processed plans yield `[]`.
+
+The command checks the entire plan, including completed filters, before skipping any blocks. It trims the first pending filter if necessary and leaves later filters intact. The output contains no boundary evidence. Keep the original plan for `verify` and store the checkpoint with its network and time window. After `rechunk`, the same checkpoint still identifies the next block. This command runs offline and cannot detect chain reorganizations.
+
 ## Verify
 
 ```sh

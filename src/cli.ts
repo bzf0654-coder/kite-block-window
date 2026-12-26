@@ -2,13 +2,21 @@
 import { open, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { network, parseTime, type Network } from "./kite.js";
-import { rpc } from "./rpc.js";
-import { parsePlan, plan, rechunk, verify, type Plan } from "./window.js";
+import { quantity, rpc } from "./rpc.js";
+import {
+  parsePlan,
+  plan,
+  rechunk,
+  remainingRanges,
+  verify,
+  type Plan,
+} from "./window.js";
 
 const help = `Kite Block Window
   kite-window plan --network mainnet|testnet --from ISO --until ISO [options]
   kite-window plan --network mainnet|testnet --last SECONDS [options]
   kite-window rechunk FILE --span BLOCKS [--out FILE]
+  kite-window ranges FILE [--after-block HEIGHT]
   kite-window verify FILE [--network mainnet|testnet] [--batch-size N]
 
 Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
@@ -17,6 +25,8 @@ Use whole seconds, e.g. 2026-12-01T10:00:00+08:00. Start included, end excluded.
   --span BLOCKS    Maximum blocks per log filter (plan default 1000)
   --batch-size N   Limit RPC requests per batch, including chain ID (plan/verify, min 2)
   --out FILE       Save a new plan file instead of printing the full JSON
+  --after-block N  Last completed height in decimal or 0x hex (ranges only)
+Use ranges to list the remaining filters offline.
 Rechunk changes ranges offline. Use verify to recheck saved headers on chain.
 With verify, --network rejects a plan for a different network before any RPC.
 KITE_RPC_URL overrides the selected network's RPC. No signing or transactions.`;
@@ -105,6 +115,22 @@ async function readPlanFile(path: string): Promise<unknown> {
 
 async function run([command, ...args]: string[]) {
   if (command === "--help" && !args.length) return console.log(help);
+  if (command === "ranges") {
+    const [file, ...options] = args;
+    if (!file || file.startsWith("--"))
+      throw new Error("Supply a plan file before any ranges options.");
+    const after = flags(options, new Set(["--after-block"])).get(
+      "--after-block",
+    );
+    const height =
+      after === undefined
+        ? undefined
+        : after.startsWith("0x")
+          ? quantity(after)
+          : decimal(after);
+    const ranges = remainingRanges(await readPlanFile(file), height);
+    return console.log(JSON.stringify(ranges, null, 2));
+  }
   if (command === "verify") {
     const [file, ...options] = args;
     if (!file || file.startsWith("--"))
@@ -133,7 +159,7 @@ async function run([command, ...args]: string[]) {
     return writePlan(result, opts.get("--out"));
   }
   if (command !== "plan")
-    throw new Error("Expected plan, rechunk or verify. See --help.");
+    throw new Error("Expected plan, rechunk, ranges or verify. See --help.");
   const opts = flags(args);
   const net = network(opts.get("--network"));
   if (opts.has("--last") && (opts.has("--from") || opts.has("--until")))

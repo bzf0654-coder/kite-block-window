@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseTime } from "../dist/kite.js";
-import { plan, verify, parsePlan, rechunk } from "../dist/window.js";
+import {
+  plan,
+  verify,
+  parsePlan,
+  rechunk,
+  remainingRanges,
+} from "../dist/window.js";
 
 function chain(times, pruned = 0) {
   const blocks = times.map((time, height) => ({
@@ -222,6 +228,44 @@ test("rechunk preserves an empty interval and enforces the range limit", async (
   for (const span of [0, 1.5, 1000001, "3"]) {
     assert.throws(() => rechunk(large, span), /Invalid span/);
   }
+});
+test("ranges covers exactly the unprocessed heights after rechunking", async () => {
+  const reader = chain([0, 1, 3, 3, 4, 5, 6, 8, 8, 9]);
+  const original = await plan(reader, interval(3, 9));
+  const calls = reader.batches.length;
+  for (const span of [1, 2, 3, 10]) {
+    const saved = rechunk(original, span);
+    const before = structuredClone(saved);
+    for (let after = 1; after <= 8; after++) {
+      const pending = remainingRanges(saved, after);
+      const heights = pending.flatMap(({ fromBlock, toBlock }) =>
+        Array.from(
+          { length: Number(toBlock) - Number(fromBlock) + 1 },
+          (_, i) => Number(fromBlock) + i,
+        ),
+      );
+      assert.deepEqual(
+        heights,
+        [2, 3, 4, 5, 6, 7, 8].filter((h) => h > after),
+      );
+    }
+    assert.deepEqual(saved, before);
+  }
+  for (const after of [0, 9, 1.5, -1, Number.NaN])
+    assert.throws(() => remainingRanges(original, after), /checkpoint/i);
+  assert.equal(reader.batches.length, calls);
+});
+test("ranges handles genesis and empty windows without inventing a height", async () => {
+  const reader = chain([1, 3, 8]);
+  const first = await plan(reader, interval(0, 3));
+  assert.deepEqual(remainingRanges(first), [
+    { fromBlock: "0x0", toBlock: "0x0" },
+  ]);
+  assert.deepEqual(remainingRanges(first, 0), []);
+  const empty = await plan(reader, interval(4, 6));
+  assert.deepEqual(remainingRanges(empty), []);
+  assert.deepEqual(remainingRanges(empty, 1), []);
+  assert.throws(() => remainingRanges(empty, 2), /checkpoint/i);
 });
 test("verify still detects a changed header after offline rechunking", async () => {
   const r = chain([1, 3, 4, 6]);

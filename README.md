@@ -60,6 +60,16 @@ node dist/cli.js rechunk examples/observations/mainnet.json --span 200 --out res
 
 The original file, anchor and boundary headers stay unchanged. Run `node dist/cli.js verify resized.plan.json` separately to recheck the headers online. [CLI details](docs/CLI.md#rechunk).
 
+## Resume a log scan offline
+
+Save the last block your log client fully processed. To resume after the first mainnet filter shown above, run the following.
+
+```sh
+node dist/cli.js ranges examples/observations/mainnet.json --after-block 0x383a0e
+```
+
+This prints the 38 remaining filters as a JSON array starting at `0x383a0f`. A checkpoint inside a filter trims only its processed prefix. Omit `--after-block` for the full list. The command checks the saved plan offline and leaves it unchanged. Use `verify` separately to recheck the chain. [Checkpoint rules](docs/CLI.md#ranges).
+
 ## Kite integration
 
 | Network      | Chain ID | Default JSON-RPC endpoint      |

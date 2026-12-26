@@ -227,6 +227,30 @@ export function rechunk(raw: unknown, span: number): Plan {
   );
 }
 
+// A checkpoint is the last fully processed height, independent of chunk size.
+export function remainingRanges(
+  raw: unknown,
+  afterBlock?: number,
+): Plan["ranges"] {
+  const saved = parsePlan(raw);
+  if (afterBlock === undefined) return saved.ranges;
+  integer(afterBlock, "checkpoint height");
+  if (
+    afterBlock < saved.start.at.height - 1 ||
+    afterBlock >= saved.end.at.height
+  )
+    throw new Error(
+      "Checkpoint must be in the plan or immediately before its first block.",
+    );
+
+  const pending = saved.ranges.filter(
+    (range) => Number(range.toBlock) > afterBlock,
+  );
+  // parsePlan rebuilt these ranges, so trimming cannot change the input file.
+  if (pending[0]) pending[0].fromBlock = hex(afterBlock + 1);
+  return pending;
+}
+
 export async function verify(reader: Reader, raw: unknown) {
   const value = parsePlan(raw);
   if (value.network !== reader.network)
